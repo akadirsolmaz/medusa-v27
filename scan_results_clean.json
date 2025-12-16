@@ -1,0 +1,81 @@
+{
+  "chat_manager": {
+    "path": "C:\\Projects\\MEDUSA\\chat_manager",
+    "python_files": [
+      "chat_manager\\\\quick_dir_scan.py"
+    ],
+    "cache_dirs": [],
+    "duplicates": [],
+    "file_count": 1,
+    "dir_count": 2
+  },
+  "GMN_27": {
+    "path": "C:\\Projects\\MEDUSA\\GMN_27",
+    "python_files": [
+      "medusa_ayar.py",
+      "utils\\\\10_Yonetici_Raporlayicisi.py",
+      "utils\\\\1_Arsiv_Yukleyici.py",
+      "utils\\\\2_Arsiv_Onarici.py",
+      "utils\\\\3_Sistem_Baslatici.py",
+      "utils\\\\4_Canli_Veri_Motoru.py",
+      "utils\\\\5_Saglik_Deneticisi.py",
+      "utils\\\\6_Gunluk_Arsivleyici.py",
+      "utils\\\\7_Cop_Temizleyici.py",
+      "utils\\\\8_Performans_Artirici.py",
+      "utils\\\\8_Performans_Artirici_Ultimate.py",
+      "utils\\\\9_Performans_Izleyici.py",
+      "utils\\\\EnhancedDynamicTimeCalibrator.py"
+    ],
+    "cache_dirs": [],
+    "duplicates": [],
+    "file_count": 13,
+    "dir_count": 1
+  },
+  "GMN_V27_System": {
+    "path": "C:\\Projects\\MEDUSA\\GMN_V27_System",
+    "python_files": [
+      "Library Dependencies.py",
+      "__init__.py",
+      "config\\\\__init__.py",
+      "config\\\\bist_calendar.py",
+      "config\\\\settings.py",
+      "core\\\\__init__.py",
+      "core\\\\interfaces.py",
+      "core\\\\pair_finder.py",
+      "core\\\\signal_engine.py",
+      "database\\\\__init__.py",
+      "database\\\\data_sync.py",
+      "execution\\\\__init__.py",
+      "interface\\\\__init__.py",
+      "main.py",
+      "medusa_ayar.py",
+      "models\\\\__init__.py",
+      "models\\\\kalman.py",
+      "models\\\\lstm_engine.py",
+      "models\\\\lstm_trainer.py",
+      "simulation\\\\__init__.py",
+      "simulation\\\\time_machine.py",
+      "test\\\\medusa_status_audit.py",
+      "test\\\\zaman_testi.py",
+      "utils\\\\10_Yonetici_Raporlayicisi.py",
+      "utils\\\\11_Tarih_Kontrol.py",
+      "utils\\\\1_Arsiv_Yukleyici.py",
+      "utils\\\\2_Arsiv_Onarici.py",
+      "utils\\\\3_Sistem_Baslatici.py",
+      "utils\\\\4_Canli_Veri_Motoru.py",
+      "utils\\\\5_Saglik_Deneticisi.py",
+      "utils\\\\6_Gunluk_Arsivleyici.py",
+      "utils\\\\7_Cop_Temizleyici.py",
+      "utils\\\\8_Performans_Artirici.py",
+      "utils\\\\8_Performans_Artirici_Ultimate.py",
+      "utils\\\\9_Performans_Izleyici.py",
+      "utils\\\\EnhancedDynamicTimeCalibrator.py",
+      "utils\\\\Test.py",
+      "utils\\\\__init__.py"
+    ],
+    "cache_dirs": [],
+    "duplicates": [],
+    "file_count": 38,
+    "dir_count": 14
+  }
+}

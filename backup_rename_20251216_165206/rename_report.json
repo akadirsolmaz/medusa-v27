@@ -1,0 +1,26 @@
+{
+  "timestamp": "2025-12-16T16:55:17.093787",
+  "root": "C:\\Projects\\MEDUSA",
+  "backup": "C:\\Projects\\MEDUSA\\backup_rename_20251216_165206",
+  "stats": {
+    "files_processed": 25114,
+    "files_modified": 1,
+    "files_renamed": 0,
+    "total_replacements": 23,
+    "errors": []
+  },
+  "renamed_files": [],
+  "modified_files": [
+    {
+      "file": "rename_dbs.py",
+      "replacements": 11,
+      "changes": [
+        "VIOP PAIRTradeDB->VIOP_HOT_DB",
+        "VIOP_ARCHIVE_DB->VIOP_COLD_DB",
+        "VIOP_PAIRTRADEDB->VIOP_HOT_DB",
+        "VIOP_pairtradedb->VIOP_HOT_DB",
+        "VIOP_PAIRTRADE_DB->VIOP_HOT_DB"
+      ]
+    }
+  ]
+}

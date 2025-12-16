@@ -1,0 +1,13 @@
+C:\Projects\MEDUSA\                    ← ANA PROJE ROOT
+├── 📁 venv\                           ← Python sanal ortamı
+├── 📁 src\                            ← ✅ YENİ SİSTEM: Clean Architecture kod tabanı
+│   ├── config\                        ← Yapılandırma
+│   ├── infrastructure\                ← Altyapı (DB, Broker)
+│   ├── domain\                        ← İş mantığı
+│   ├── application\                   ← Uygulama servisleri
+│   └── api\                           ← API katmanı
+│
+└── 📁 GMN_V27_System\                 ← ✅ LEGACY/REFERENCE SİSTEM: DB ve eski kod
+    ├── 📁 scripts\                    ← Yardımcı script'ler
+    ├── 📄 medusa_ayar.py              ← Legacy konfigürasyon
+    └── 📁 src\ (?)                    ← Eski kod yapısı (varsa)
