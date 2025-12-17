@@ -1,0 +1,261 @@
+# core/signal_engine.py
+
+import pandas as pd
+import numpy as np
+import logging
+import os
+import joblib
+import torch
+import csv
+from datetime import datetime, timedelta
+from typing import Dict, List, Any, Tuple
+from statsmodels.tsa.stattools import coint
+
+# PROJE MODÃƒÆ’Ã…â€œLLERÃƒâ€Ã‚Â°
+from config.get("settings") import get_settings
+from strategies.pairs_trading.kalman_filter import HybridKalmanFilter
+from strategies.pairs_trading.lstm_predictor import AIEngine, HybridLSTM
+from strategies.pairs_trading.symbol_pair_generator import HybridPairFinder
+
+# --- KARAR LOGLAMA MEKANÃƒâ€Ã‚Â°ZMASI ---
+class DecisionLogger:
+    def __init__(self):
+        # Log dosyasÃƒâ€Ã‚Â± proje kÃƒÆ’Ã‚Â¶k dizininde oluÃƒâ€¦Ã…Â¸turulacak
+        self.log_file = f"GMN_V27_DECISION_LOG_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+        
+        # BaÃƒâ€¦Ã…Â¸lÃƒâ€Ã‚Â±klar
+        self.headers = [
+            'Time', 'Pair', 'P1_Price', 'P2_Price', 
+            'Beta', 'Mean', 'Std', 'Coint_PVal', 
+            'Current_Z', 'AI_Pred_Z', 'Hybrid_Z', 
+            'Decision', 'Reason'
+        ]
+        
+        # DosyayÃƒâ€Ã‚Â± oluÃƒâ€¦Ã…Â¸tur ve baÃƒâ€¦Ã…Â¸lÃƒâ€Ã‚Â±klarÃƒâ€Ã‚Â± yaz
+        with open(self.log_file, 'w', newline='') as f:
+            writer = csv.writer(f, delimiter=';')
+            writer.writerow(self.headers)
+            
+    def log_decision(self, data: Dict):
+        """Tek bir satÃƒâ€Ã‚Â±r log ekler."""
+        with open(self.log_file, 'a', newline='') as f:
+            writer = csv.writer(f, delimiter=';')
+            row = [
+                data.get('Time'), data.get('Pair'), 
+                f"{data.get('P1_Price', 0):.2f}", f"{data.get('P2_Price', 0):.2f}",
+                f"{data.get('Beta', 0):.4f}", f"{data.get('Mean', 0):.4f}", f"{data.get('Std', 0):.4f}",
+                f"{data.get('Coint_PVal', 1.0):.4f}", 
+                f"{data.get('Current_Z', 0):.2f}", f"{data.get('AI_Pred_Z', 0):.2f}", f"{data.get('Hybrid_Z', 0):.2f}",
+                data.get('Decision'), data.get('Reason')
+            ]
+            writer.writerow(row)
+
+class SignalEngine:
+    """
+    GMN_V27 Ana Sinyal Motoru:
+    - Dinamik ÃƒÆ’Ã¢â‚¬Â¡ift Tarama (Pair Finder)
+    - Kalman Filtresi (Beta)
+    - EÃƒâ€¦Ã…Â¸bÃƒÆ’Ã‚Â¼tÃƒÆ’Ã‚Â¼nleÃƒâ€¦Ã…Â¸me Testi (Coint)
+    - Yapay Zeka Tahmini (LSTM AI)
+    - Karar Destek LoglamasÃƒâ€Ã‚Â± (Decision Audit)
+    """
+    def __init__(self, config=None):
+        # Ensure config is a dictionary
+        if config is None:
+            from config.settings import get_settings
+            config = get_settings()
+        
+        # Convert to dict if it's not already
+        if not isinstance(config, dict):
+            if hasattr(config, "__dict__"):
+                config = config.__dict__
+            elif hasattr(config, "to_dict"):
+                config = config.to_dict()
+            else:
+                config = {}
+        
+        self.config = config
+        self.logger = logging.getLogger("SignalEngine")
+
+        # Dependency Injection
+        self.data_feeder = None
+
+        self.pair_finder = HybridPairFinder(config)
+        self.kalman_filters: Dict[str, HybridKalmanFilter] = {}
+    def _load_ai_models(self):
+        """EÃƒâ€Ã…Â¸itilmiÃƒâ€¦Ã…Â¸ modelleri yÃƒÆ’Ã‚Â¼kler."""
+        pair_name = "THYAO_PGSUS"
+        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        model_path = os.path.join(base_dir, "models", "saved_models", f"lstm_{pair_name}.pth")
+        scaler_path = os.path.join(base_dir, "models", "saved_models", f"scaler_{pair_name}.pkl")
+        
+        if os.path.exists(model_path) and os.path.exists(scaler_path):
+            try:
+                self.scalers[pair_name] = joblib.load(scaler_path)
+                ai_engine = AIEngine(model_path=model_path)
+                checkpoint = torch.load(model_path)
+                ai_engine.model.load_state_dict(checkpoint)
+                ai_engine.model.eval() 
+                self.ai_engines[pair_name] = ai_engine
+                self.logger.info(f"ÃƒÂ¢Ã…â€œÃ¢â‚¬Â¦ AI Modeli YÃƒÆ’Ã‚Â¼klendi: {pair_name}")
+            except Exception as e:
+                self.logger.error(f"ÃƒÂ¢Ã‚ÂÃ…â€™ Model yÃƒÆ’Ã‚Â¼kleme hatasÃƒâ€Ã‚Â± ({pair_name}): {e}")
+        else:
+            self.logger.warning(f"ÃƒÂ¢Ã…Â¡Ã‚Â ÃƒÂ¯Ã‚Â¸Ã‚Â Model dosyalarÃƒâ€Ã‚Â± bulunamadÃƒâ€Ã‚Â±: {model_path}")
+            self.ai_engines[pair_name] = None
+
+    def calculate_metrics(self, p1_data: pd.Series, p2_data: pd.Series, pair_key: str):
+        """Kalman ile Beta ve Z-Score hesaplar."""
+        if len(p1_data) < self.lookback_window or len(p2_data) < self.lookback_window:
+            return 0.0, 0.0, 0.0, 0.0, 1.0
+
+        if pair_key not in self.kalman_filters:
+             self.kalman_filters[pair_key] = HybridKalmanFilter()
+        
+        current_beta = self.kalman_filters[pair_key].update(p1_data.iloc[-1], p2_data.iloc[-1])
+
+        p1_log = np.log(p1_data.values)
+        p2_log = np.log(p2_data.values)
+        spread = p1_log - current_beta * p2_log
+        
+        spread_series = pd.Series(spread)
+        rolling_mean = spread_series.rolling(self.lookback_window).mean().iloc[-1]
+        rolling_std = spread_series.rolling(self.lookback_window).std().iloc[-1]
+        
+        if rolling_std == 0: return 0.0, current_beta, 0.0, 0.0, 1.0
+        
+        current_spread = spread[-1]
+        current_z = (current_spread - rolling_mean) / rolling_std
+        
+        try:
+            _, pval, _ = coint(p1_data, p2_data)
+        except:
+            pval = 1.0
+            
+        return current_z, current_beta, rolling_mean, rolling_std, pval
+
+    def get_ai_prediction(self, pair_name: str, z_score_series: pd.Series) -> float:
+        if pair_name not in self.ai_engines or self.ai_engines[pair_name] is None:
+            return 0.0 
+            
+        try:
+            if len(z_score_series) < 60: return 0.0
+            
+            raw_data = z_score_series.values[-60:].reshape(-1, 1)
+            scaled_data = self.scalers[pair_name].transform(raw_data)
+            seq_tensor = torch.FloatTensor(scaled_data).unsqueeze(0) 
+            
+            with torch.no_grad():
+                prediction_scaled = self.ai_engines[pair_name].model(seq_tensor).item()
+                
+            prediction = self.scalers[pair_name].inverse_transform([[prediction_scaled]])[0][0]
+            return prediction
+            
+        except Exception as e:
+            return 0.0
+
+    def scan_for_signals(self, current_time: datetime) -> List[Dict]:
+        """TÃƒÆ’Ã‚Â¼m aday ÃƒÆ’Ã‚Â§iftleri tarar, kararlarÃƒâ€Ã‚Â± loglar ve sinyal ÃƒÆ’Ã‚Â¼retir."""
+        if current_time.minute % 15 != 0: return [] 
+
+        candidates = []
+        
+        if self.data_feeder and hasattr(self.data_feeder, 'symbols'):
+            available_symbols = self.data_feeder.symbols
+        else:
+            return []
+
+        target_pairs = self.pair_finder.get_potential_pairs(available_symbols)
+        # ÃƒÆ’Ã¢â‚¬Â¡ok fazla log basmamasÃƒâ€Ã‚Â± iÃƒÆ’Ã‚Â§in sadece ÃƒÆ’Ã‚Â¶rneklem veya tÃƒÆ’Ã‚Â¼mÃƒÆ’Ã‚Â¼nÃƒÆ’Ã‚Â¼ seÃƒÆ’Ã‚Â§in
+        # Ãƒâ€¦Ã‚Âu an tÃƒÆ’Ã‚Â¼mÃƒÆ’Ã‚Â¼nÃƒÆ’Ã‚Â¼ tarÃƒâ€Ã‚Â±yoruz.
+
+        for s1_root, s2_root, expiry in target_pairs:
+            pair_key = f"{s1_root}_{s2_root}_{expiry}" 
+            model_pair_name = f"{s1_root}_{s2_root}" 
+            
+            # Log Verisi HazÃƒâ€Ã‚Â±rlÃƒâ€Ã‚Â±Ãƒâ€Ã…Â¸Ãƒâ€Ã‚Â±
+            log_data = {
+                'Time': current_time.strftime('%Y-%m-%d %H:%M'),
+                'Pair': pair_key,
+                'Decision': 'SKIP',
+                'Reason': 'UNKNOWN'
+            }
+
+            # 1. Veri KontrolÃƒÆ’Ã‚Â¼
+            p1_df = self.data_feeder.get_resampled_data(s1_root, current_time, self.config.get("get")("S")IGNAL_TIMEFRAME)
+            p2_df = self.data_feeder.get_resampled_data(s2_root, current_time, self.config.get("get")("S")IGNAL_TIMEFRAME)
+            
+            if p1_df.empty or p2_df.empty:
+                log_data['Reason'] = 'NO_DATA'
+                self.decision_logger.log_decision(log_data)
+                continue
+            
+            log_data['P1_Price'] = p1_df['Close'].iloc[-1]
+            log_data['P2_Price'] = p2_df['Close'].iloc[-1]
+
+            # 2. Analitik Hesaplamalar
+            current_z, beta, mean, std, pval = self.calculate_metrics(p1_df['Close'], p2_df['Close'], pair_key)
+            
+            log_data['Beta'] = beta
+            log_data['Mean'] = mean
+            log_data['Std'] = std
+            log_data['Coint_PVal'] = pval
+            log_data['Current_Z'] = current_z
+
+            # 3. Filtreler
+            if pval > 0.05: 
+                log_data['Reason'] = f'NOT_COINT (P={pval:.3f} > 0.05)'
+                self.decision_logger.log_decision(log_data)
+                continue 
+            
+            if abs(current_z) < self.config.get("get")("Z_ENTRY"): 
+                log_data['Reason'] = f'LOW_Z_SCORE ({current_z:.2f} < {self.config.get("get")("Z_ENTRY")})'
+                self.decision_logger.log_decision(log_data)
+                continue 
+
+            # 4. AI Tahmini
+            p1_log = np.log(p1_df['Close'].values)
+            p2_log = np.log(p2_df['Close'].values)
+            spread_hist = p1_log - beta * p2_log
+            
+            if std == 0: z_series = pd.Series(np.zeros(len(spread_hist)))
+            else: z_series = pd.Series((spread_hist - mean) / std)
+            
+            predicted_z = self.get_ai_prediction(model_pair_name, z_series)
+            log_data['AI_Pred_Z'] = predicted_z
+            
+            # 5. Hibrit Karar
+            final_z_hybrid = (current_z * 0.5) + (predicted_z * 0.5)
+            log_data['Hybrid_Z'] = final_z_hybrid
+            
+            # 6. Sinyal ÃƒÆ’Ã…â€œretimi
+            # EÃƒâ€¦Ã…Â¸ik kontrolÃƒÆ’Ã‚Â¼ (Hybrid Z de anlamlÃƒâ€Ã‚Â± olmalÃƒâ€Ã‚Â±)
+            if abs(final_z_hybrid) < self.config.get("get")("Z_ENTRY") * 0.8: # Biraz tolerans
+                 log_data['Reason'] = f'WEAK_HYBRID_Z ({final_z_hybrid:.2f})'
+                 self.decision_logger.log_decision(log_data)
+                 continue
+
+            # BAÃƒâ€¦Ã‚ÂARILI SÃƒâ€Ã‚Â°NYAL!
+            log_data['Decision'] = 'TRADE'
+            log_data['Reason'] = 'SIGNAL_GENERATED'
+            self.decision_logger.log_decision(log_data)
+
+            candidates.append({
+                'pair': pair_key,
+                's1_root': s1_root, 's2_root': s2_root,
+                'entry_z': current_z,
+                'predicted_z': predicted_z,
+                'final_z': final_z_hybrid,
+                'beta': beta,
+                'direction': 1 if current_z < 0 else -1, 
+                'coint_pval': pval,
+            })
+            
+        candidates.sort(key=lambda x: abs(x['final_z']), reverse=True)
+        return candidates
+
+
+
+
+
+

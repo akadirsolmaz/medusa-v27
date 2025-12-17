@@ -149,3 +149,17 @@ site/
 *.docx
 *.xlsx
 *.pptx
+
+# Ignore Archive Folders
+_ARCHIVE*
+
+# Ignore Logs
+*.log
+
+# Ignore Virtual Env
+venv/
+
+# Ignore Python Cache
+__pycache__/
+
+*.pyc
